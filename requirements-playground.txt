@@ -1,0 +1,5 @@
+# 试炼场：PyTorch + Ultralytics + OpenCV
+opencv-python>=4.8
+numpy>=1.24
+ultralytics>=8.0
+psutil>=5.9

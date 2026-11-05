@@ -1,0 +1,11 @@
+# 标注台 + 试炼场（全量）
+#
+# 只装标注台：pip install -r requirements-annotator.txt
+# 只装试炼场：pip install -r requirements-playground.txt
+#
+# 注意：ultralytics 是 AGPL-3.0，试炼场依赖它，所以本项目整体按 AGPL-3.0 发布。
+opencv-python>=4.8
+numpy>=1.24
+ultralytics>=8.0
+# 可选：装了它，试炼场才能通过进程命令行判断「某个 run 是不是正在训练」
+psutil>=5.9

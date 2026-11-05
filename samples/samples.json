@@ -1,0 +1,18 @@
+[
+ {
+  "file": "demo-chat-light.png",
+  "label": "合成示例 · 浅色对话"
+ },
+ {
+  "file": "demo-chat-dark.png",
+  "label": "合成示例 · 深色对话"
+ },
+ {
+  "file": "demo-list.png",
+  "label": "合成示例 · 列表"
+ },
+ {
+  "file": "demo-form.png",
+  "label": "合成示例 · 表单"
+ }
+]

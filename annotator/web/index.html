@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YOLO 标注台</title>
+<meta name="theme-color" content="#12161f">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header id="top">
+  <div class="brand">
+    <img class="mark" src="/favicon.svg" alt="" width="22" height="22">
+    <div class="brand-t">
+      <b>YOLO 标注台</b>
+      <span id="brandSub">本地标注 · YOLO</span>
+    </div>
+  </div>
+
+  <div class="cur">
+    <span id="curName">选择一张图开始</span>
+    <span id="curChips" class="chips"></span>
+  </div>
+
+  <div class="tools">
+    <span id="saveState" class="save ok" title="改动会自动保存">已保存</span>
+    <button id="btnUpload" class="btn ghost" title="上传图片（可多选 / 拖拽 / 整个文件夹）">＋ 图片</button>
+    <button id="btnDirs" class="btn ghost" title="选择输入文件夹 / 输出文件夹，或导入预标注">文件夹</button>
+    <button id="btnReviewed" class="btn" title="标记已检查，并同时确认本图全部待确认的预标注 (R)">
+      <span class="dot"></span><span id="btnReviewedText">标记已检查</span><kbd>R</kbd>
+    </button>
+    <button id="btnStats" class="btn ghost" title="查看整体标注进度与每类数量">统计</button>
+    <button id="btnHelp" class="btn ghost icon" title="快捷键与说明 (?)">?</button>
+  </div>
+</header>
+
+<main>
+  <aside id="left" class="panel">
+    <div class="filters">
+      <div class="frow">
+        <select id="fState" aria-label="标注状态">
+          <option value="all">全部图片</option>
+          <option value="unreviewed">未检查</option>
+          <option value="reviewed">已检查</option>
+          <option value="low">有低置信框</option>
+          <option value="pending">有待确认预标注</option>
+          <option value="manual">有手工改动</option>
+          <option value="empty">空标注</option>
+          <option value="unlabeled">未导入标注</option>
+        </select>
+        <select id="fCls" aria-label="包含类别">
+          <option value="all">全部类别</option>
+        </select>
+      </div>
+      <div class="frow">
+        <select id="fTheme" aria-label="主题">
+          <option value="all">全部主题</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+          <option value="unknown">未记录</option>
+        </select>
+        <select id="fPage" aria-label="页面">
+          <option value="all">全部页面</option>
+          <option value="chat">chat</option>
+          <option value="contacts">contacts</option>
+          <option value="favorites">favorites</option>
+          <option value="discover">discover</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </div>
+      <div class="frow">
+        <select id="fTag" aria-label="批次"></select>
+        <input id="fQ" type="search" placeholder="搜索文件名…" aria-label="搜索文件名">
+      </div>
+    </div>
+
+    <div class="prog">
+      <div class="bar"><i id="progBar"></i></div>
+      <span id="progText">0 / 0</span>
+    </div>
+
+    <div id="list" class="list" role="listbox" aria-label="图片列表"></div>
+    <div id="listEmpty" class="empty hidden">没有符合条件的图</div>
+  </aside>
+
+  <section id="center">
+    <div id="toolbar">
+      <div class="seg" id="viewSeg">
+        <button class="on" data-view="annotate">标注</button>
+        <button data-view="browse">浏览</button>
+      </div>
+
+      <div class="seg" id="toolSeg" title="B 画框 / M 框选 / H 平移（滚轮也能平移）">
+        <button class="on" data-tool="draw">画框</button>
+        <button data-tool="marquee">框选</button>
+        <button data-tool="pan">平移</button>
+      </div>
+
+      <div class="grp zoomgrp">
+        <button id="zOut" class="btn ghost sq" title="缩小">−</button>
+        <span id="zText" class="mono">100%</span>
+        <button id="zIn" class="btn ghost sq" title="放大">＋</button>
+        <button id="zFit" class="btn ghost" title="适应窗口 (F)">适应</button>
+        <button id="zOne" class="btn ghost" title="原始像素">1:1</button>
+      </div>
+
+      <div class="grp grow" id="stageInfo"></div>
+
+      <div class="grp">
+        <button id="btnAccept" class="btn ghost" title="把本图的预标注全部标为已确认 (Shift+R)">接受预标注</button>
+        <button id="btnHistory" class="btn ghost" title="本图的历史版本（自动保存 30 份）">历史</button>
+      </div>
+
+      <div class="grp">
+        <label class="chk"><input type="checkbox" id="tLabels" checked> 类名</label>
+        <label class="chk"><input type="checkbox" id="tBoxes" checked> 框</label>
+        <label class="chk" title="标记已检查后自动跳到下一张未检查"><input type="checkbox" id="tAutoNext" checked> 自动跳</label>
+      </div>
+
+      <div class="grp narrow-only">
+        <button id="tLeft" class="btn ghost sq" title="图片列表">☰</button>
+        <button id="tRight" class="btn ghost sq" title="类别面板">▤</button>
+      </div>
+    </div>
+
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="stageOps" class="stage-ops">
+        <button id="btnUndo" class="btn ghost tiny" title="撤回上一步 (Ctrl+Z)">↶ 撤回</button>
+        <button id="btnRedo" class="btn ghost tiny" title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
+        <button id="btnReset" class="btn ghost tiny danger" title="丢掉这张图的全部改动，回到刚打开时的状态">⟲ 重置本图</button>
+      </div>
+      <div id="drawTip" class="drawtip hidden"></div>
+      <div id="stageHelp" class="stage-help">滚轮平移 · Ctrl+滚轮缩放 · 空格/中键拖动 · B 画框 / H 平移</div>
+      <div id="stageEmpty" class="stage-empty hidden">
+        这张图还没有任何标注
+        <span>在画布上拖拽画框 · 按数字键选类别</span>
+      </div>
+    </div>
+
+    <div id="gallery" class="gallery hidden"></div>
+  </section>
+
+  <aside id="right" class="panel">
+    <div class="sec">
+      <div class="sec-h">当前类别</div>
+      <div id="curClass" class="curclass"></div>
+      <div class="fixrow" id="fixRow"
+           title="固定框大小：打开后到画布空白处单击，就放下一个同尺寸的框（G 开关）">
+        <button id="fixToggle" class="btn ghost tiny" aria-pressed="false">□ 固定</button>
+        <input id="fixW" type="number" min="2" step="1" inputmode="numeric" aria-label="固定框宽（像素）" placeholder="宽">
+        <span class="fx">×</span>
+        <input id="fixH" type="number" min="2" step="1" inputmode="numeric" aria-label="固定框高（像素）" placeholder="高">
+        <button id="fixPick" class="btn ghost tiny" title="取选中框的宽高">取</button>
+      </div>
+    </div>
+
+    <div class="sec grow">
+      <div class="sec-h">
+        <span>类别 <span class="hint">点选 · ◉ 隐藏</span></span>
+        <button id="btnClasses" class="btn ghost tiny" title="新增 / 改名 / 删除类别（会同步改写已有标注）">管理</button>
+      </div>
+      <div id="classes" class="classes"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h">选中的框</div>
+      <div id="selBox" class="selbox muted">未选中（点框或用右侧列表）</div>
+    </div>
+
+    <div class="sec grow">
+      <div class="sec-h">本图标注 <span id="boxCount" class="hint"></span></div>
+      <div id="boxList" class="boxlist"></div>
+    </div>
+  </aside>
+</main>
+
+<footer id="bottom">
+  <span><kbd>A</kbd><kbd>D</kbd> 切图</span>
+  <span><kbd>N</kbd> 下一张未检查</span>
+  <span><kbd>R</kbd> 已检查（并确认全部预标注）</span>
+  <span><kbd>Shift</kbd>+<kbd>R</kbd> 同上 + 下一张</span>
+  <span><kbd>1</kbd>–<kbd>9</kbd> 类别</span>
+  <span><kbd>M</kbd> 框选</span>
+  <span class="opt"><kbd>Shift</kbd>+拖 框选</span>
+  <span><kbd>Del</kbd> 删除</span>
+  <span class="opt"><kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销</span>
+  <span class="opt"><kbd>Ctrl</kbd>+<kbd>D</kbd> 复制框</span>
+  <span><kbd>滚轮</kbd> 平移</span>
+  <span class="opt"><kbd>Z</kbd> 放大选区</span>
+  <span class="opt"><kbd>G</kbd> 固定框</span>
+  <span class="opt"><kbd>Tab</kbd> 全屏画布</span>
+  <span><kbd>?</kbd> 说明</span>
+  <span id="msg" class="msg"></span>
+</footer>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="sheet-h">
+      <b id="modalTitle"></b>
+      <button id="modalClose" class="btn ghost sq" aria-label="关闭">✕</button>
+    </div>
+    <div id="modalBody" class="sheet-b"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

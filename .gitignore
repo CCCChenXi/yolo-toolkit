@@ -1,0 +1,35 @@
+# ---- 环境 ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ---- 模型权重（BYOM：权重不进仓库）----
+*.pt
+*.onnx
+*.engine
+*.torchscript
+*.mlpackage
+runs/*
+!runs/.gitkeep
+
+# ---- 用户数据（图片、标注、历史、缩略图）----
+data/images/*
+!data/images/.gitkeep
+data/labels/*
+!data/labels/.gitkeep
+data/prelabel/*
+!data/prelabel/.gitkeep
+data/manifest.csv
+data/classes.json
+data/.history/
+data/.thumbs/
+
+# ---- 临时 / 调试 ----
+artifacts/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
