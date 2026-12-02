@@ -81,11 +81,39 @@ data/labels/001.txt    YOLO 格式兜底（用 data/classes.json 的类名还原
 
 ### 预设
 
-- 「全部类别」；
-- 按类名前缀自动分组：例如 `msg_bubble_other` / `msg_bubble_self` / `msg_input` → `msg 组`（≥2 个同类才出现）；
-- 每个类别一个「只看 X」。
+试炼场使用固定业务分组，不再按类名前缀临时拼组：
+
+- **导航组**：`wechat_button`、`discover_button`
+- **会话消息组**：`session_item`、`unread_session`、`chat_title`、`msg_bubble_other`、`msg_bubble_self`、`msg_input`、`send_button`
+- **搜索组**：`search_entry`、`search_item`
+- **收藏组**：`favorite_button`、`favorite_record`、`favorite_search`、`cancel_button`
+- **朋友圈组**：`moments_entry`、`publish_button`、`moments_cancel_button`
+- **其他组**：未来新增但尚未配置分组的类别会自动进入这里
+- 每个类别仍保留一个「只看 X」入口
+
+分组必须覆盖全部类别；新增类别后如果没有加入固定分组，会自动落入「其他组」，不会从试炼台中消失。
 
 换预设会在服务端过滤，需要重新推理。
+
+---
+
+### 当前本机预设
+
+Windows 双击 `start-wechat-playground.bat` 会：
+
+- 自动扫描 `D:\陈曦\projects\wechat-vision\training\runs\**\weights\best.pt`
+- 额外加入 `models\search_item_yolo26n_v2.pt`
+- 使用本仓库 `data/classes.json`
+- 默认设备 `0`（第一块 GPU）
+
+示例图已换成真实微信界面，覆盖：
+
+- 会话消息（浅色）
+- 搜索 / 会话消息（深色）
+- 未读会话（浅色）
+- 发现 / 朋友圈入口（浅色、深色）
+- 收藏（浅色、深色）
+- 朋友圈发布（浅色、深色）
 
 ---
 

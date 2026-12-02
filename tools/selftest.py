@@ -190,9 +190,14 @@ def main() -> int:
     check("TXT 真值缩放", gt_txt is not None and gt_txt["boxes"][0]["x1"] == 100,
           str(gt_txt and gt_txt["boxes"]))
 
-    presets = pg.build_presets(["msg_bubble_other", "msg_bubble_self", "nav_tab"])
+    classes = pg.load_class_names(ROOT / "data" / "classes.json")
+    presets = pg.build_presets(classes)
     ids = {p["id"] for p in presets}
-    check("预设自动分组", "group:msg" in ids, str(ids))
+    group_presets = [p for p in presets if p["id"].startswith("group:")]
+    covered = {name for p in group_presets for name in p["classes"]}
+    expected_groups = {"group:nav", "group:chat", "group:search", "group:favorite", "group:moments", "group:friend_moments"}
+    check("预设业务分组", expected_groups.issubset(ids), str(sorted(ids)))
+    check("预设覆盖全部类别", covered == set(classes), f"covered={sorted(covered)} all={sorted(classes)}")
 
     runs = tmp / "runs" / "run-a" / "weights"
     runs.mkdir(parents=True)

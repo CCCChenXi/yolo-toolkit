@@ -1,18 +1,157 @@
 [
  {
-  "file": "demo-chat-light.png",
-  "label": "合成示例 · 浅色对话"
+  "file": "wechat_chat_light.png",
+  "label": "智能客服会话 · 浅色",
+  "group": "常用微信窗口"
  },
  {
-  "file": "demo-chat-dark.png",
-  "label": "合成示例 · 深色对话"
+  "file": "wechat_search_dark.png",
+  "label": "智能客服搜索 · 深色",
+  "group": "常用微信窗口"
  },
  {
-  "file": "demo-list.png",
-  "label": "合成示例 · 列表"
+  "file": "wechat_unread_light.png",
+  "label": "未读客户消息 · 浅色",
+  "group": "常用微信窗口"
  },
  {
-  "file": "demo-form.png",
-  "label": "合成示例 · 表单"
+  "file": "wechat_discover_light.png",
+  "label": "发现 / 朋友圈入口 · 浅色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "wechat_discover_dark.png",
+  "label": "发现 / 朋友圈入口 · 深色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "wechat_favorites_light.png",
+  "label": "收藏话术 · 浅色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "wechat_favorites_dark.png",
+  "label": "收藏话术 · 深色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "wechat_moments_light.png",
+  "label": "朋友圈发布 · 浅色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "wechat_moments_dark.png",
+  "label": "朋友圈发布 · 深色",
+  "group": "常用微信窗口"
+ },
+ {
+  "file": "friend_flow_dark_info.png",
+  "label": "查看资料 · 深色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_light_info.png",
+  "label": "查看资料 · 浅色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_dark_feed.png",
+  "label": "好友朋友圈 · 深色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_light_feed.png",
+  "label": "好友朋友圈 · 浅色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_dark_detail.png",
+  "label": "动态详情 · 深色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_light_detail.png",
+  "label": "动态详情 · 浅色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_dark_menu.png",
+  "label": "点赞评论菜单 · 深色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_light_menu.png",
+  "label": "点赞评论菜单 · 浅色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_dark_comment.png",
+  "label": "评论输入框 · 深色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "friend_flow_light_comment.png",
+  "label": "评论输入框 · 浅色",
+  "group": "朋友圈流程 · 整窗"
+ },
+ {
+  "file": "v15_roi_chat_info_button.png",
+  "label": "chat_info_button · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_chat_member_avatar.png",
+  "label": "chat_member_avatar · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_profile_moments_entry.png",
+  "label": "profile_moments_entry · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_friend_moment_item.png",
+  "label": "friend_moment_item · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_moment_more_button.png",
+  "label": "moment_more_button · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_moment_like_button.png",
+  "label": "moment_like_button · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_moment_comment_button.png",
+  "label": "moment_comment_button · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_moment_comment_input.png",
+  "label": "moment_comment_input · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v15_roi_moment_comment_send_button.png",
+  "label": "moment_comment_send_button · ROI",
+  "group": "v15 新控件 · ROI"
+ },
+ {
+  "file": "v16_dark_discover_chat.png",
+  "label": "深色发现按钮 · 1040×793",
+  "group": "v16 深色发现修复"
+ },
+ {
+  "file": "v16_dark_discover_info.png",
+  "label": "深色发现按钮 · 资料页",
+  "group": "v16 深色发现修复"
+ },
+ {
+  "file": "v16_dark_discover_small.png",
+  "label": "深色发现按钮 · 小窗口",
+  "group": "v16 深色发现修复"
  }
 ]

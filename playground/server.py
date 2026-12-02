@@ -73,6 +73,8 @@ PALETTE = [
     (52, 152, 219), (46, 204, 113), (231, 76, 60), (241, 196, 15),
     (155, 89, 182), (26, 188, 156), (230, 126, 34), (52, 73, 94),
     (211, 84, 0), (39, 174, 96), (142, 68, 173), (41, 128, 185),
+    (0, 122, 255), (255, 99, 71), (127, 255, 0), (255, 0, 255),
+    (0, 255, 255), (255, 165, 0),
 ]
 
 
@@ -158,7 +160,8 @@ def _run_in_training(best: Path, window: float = 900.0) -> bool:
     return (time.time() - max(marks)) < window
 
 
-def discover_weights(extra: list[str], runs_dir: Path | None = None) -> list[dict]:
+def discover_weights(extra: list[str], runs_dir: Path | None = None,
+                     include_discovered: bool = True) -> list[dict]:
     """找可用的 .pt：`runs/*/weights/best.pt` + 手动指定的路径。
 
     同时兼容 Ultralytics 默认的 `runs/detect/<name>/weights/best.pt`。
@@ -168,7 +171,7 @@ def discover_weights(extra: list[str], runs_dir: Path | None = None) -> list[dic
     runs_dir = runs_dir or DEFAULT_RUNS
 
     def add(path: Path, ident: str, name: str, note: str, training: bool = False,
-            progress: dict | None = None) -> None:
+            progress: dict | None = None, explicit: bool = False) -> None:
         if not path.is_file() or path.suffix.lower() != ".pt":
             return
         if any(f["path"] == str(path) for f in found):
@@ -182,14 +185,36 @@ def discover_weights(extra: list[str], runs_dir: Path | None = None) -> list[dic
             "training": training,
             "progress": progress or {},
             "mtime": path.stat().st_mtime,
+            "_explicit": explicit,
+            "_order": len(found),
         })
+
+    def unique_ident(base: str) -> str:
+        candidate = base or "weight"
+        n = 2
+        while any(f["id"] == candidate for f in found):
+            candidate = f"{base}-{n}"
+            n += 1
+        return candidate
+
+    def weight_ident(path: Path, index: int) -> str:
+        if path.name.lower() == "best.pt" and path.parent.name.lower() == "weights":
+            run = path.parent.parent.name or path.stem
+            outer = path.parent.parent.parent.name
+            base = f"{outer}/{run}" if outer.lower() in (
+                "detect", "segment", "classify", "pose", "obb"
+            ) else run
+        else:
+            base = path.stem or f"custom{index}"
+        return unique_ident(base)
 
     for i, p in enumerate(extra):
         path = Path(p)
-        add(path, path.stem or f"custom{i}", path.stem or f"custom{i}", "手动指定")
+        ident = weight_ident(path, i)
+        add(path, ident, ident, "指定对比权重", explicit=True)
 
     cmds = _training_cmds()
-    if runs_dir.is_dir():
+    if include_discovered and runs_dir.is_dir():
         bests = sorted(
             set(runs_dir.glob("*/weights/best.pt"))
             | set(runs_dir.glob("*/*/weights/best.pt")),
@@ -198,7 +223,7 @@ def discover_weights(extra: list[str], runs_dir: Path | None = None) -> list[dic
         for best in bests:
             run = best.parent.parent.name
             parent = best.parent.parent.parent.name
-            ident = run if parent in ("detect", "segment", "classify", "pose", "obb") else f"{parent}/{run}"
+            ident = unique_ident(run if parent in ("detect", "segment", "classify", "pose", "obb") else f"{parent}/{run}")
             prog = _run_progress(best)
             total, done = prog.get("total"), prog.get("done") or 0
             stale = (time.time() - float(prog.get("updated") or 0)) > 300
@@ -221,8 +246,13 @@ def discover_weights(extra: list[str], runs_dir: Path | None = None) -> list[dic
                 note += f" · mAP50-95 {prog['map5095']:.3f}"
             add(best, ident, f"{ident} · best", note, training, prog)
 
-    # 就绪的排前面（同组内按时间新→旧）；别让「正在训练的那个」抢默认值
-    found.sort(key=lambda f: (f["training"], -f["mtime"]))
+    # 命令行显式给出的顺序优先，其后才是自动发现（同组内新→旧）。
+    # 这样 launcher 可以把 v15 固定成默认，而不会被刚结束的实验权重抢走。
+    found.sort(key=lambda f: (
+        0 if f.get("_explicit") else 1,
+        f["training"],
+        f["_order"] if f.get("_explicit") else -f["mtime"],
+    ))
     return found
 
 
@@ -385,6 +415,7 @@ def load_samples(samples_dir: Path | None = None) -> None:
         _SAMPLES.append({
             "stem": stem,
             "label": str(e.get("label") or stem),
+            "group": str(e.get("group") or "常用微信窗口"),
             "src": f"/api/sample/{stem}",
             "thumb": f"/samples/thumbs/{stem}.jpg" if thumb.is_file() else f"/api/sample/{stem}",
             "width": size[0], "height": size[1],
@@ -425,18 +456,29 @@ def sample_list() -> list[dict]:
 class Engine:
     """权重懒加载 + 缓存（Ultralytics 的 YOLO 对象不是线程安全的，加锁）。"""
 
-    def __init__(self, weights: list[dict], imgsz: int, device: str = "0") -> None:
+    def __init__(self, weights: list[dict], imgsz: int, device: str = "0",
+                 ensemble_aux: dict[str, str] | None = None) -> None:
         self.weights = {w["id"]: w for w in weights}
         self.default_id = weights[0]["id"] if weights else ""
         self.imgsz = imgsz
         self.device = device
+        self.ensemble_aux = dict(ensemble_aux or {})
         self._models: dict[str, object] = {}
+        self._aux_models: dict[str, object] = {}
         self._lock = threading.Lock()
 
     def classes(self, model_id: str) -> list[str]:
         m = self._load(model_id)
         names = getattr(m, "names", {}) or {}
         return [names[k] for k in sorted(names)]
+
+    def _warmup(self, model) -> None:
+        try:
+            dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
+            model.predict(dummy, imgsz=self.imgsz, conf=0.99, device=self.device,
+                          verbose=False)
+        except Exception:
+            pass
 
     def _load(self, model_id: str):
         with self._lock:
@@ -446,25 +488,26 @@ class Engine:
 
             w = self.weights.get(model_id) or next(iter(self.weights.values()))
             m = YOLO(w["path"])
-            # 先空跑一张：让 CUDA context / 内核编译在**加载阶段**完成，
-            # 否则用户的第一张图会显示 1.2 秒（那其实是冷启动，不是真实推理耗时）。
-            try:
-                dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
-                m.predict(dummy, imgsz=self.imgsz, conf=0.99, device=self.device,
-                          verbose=False)
-            except Exception:
-                pass
+            self._warmup(m)
             self._models[model_id] = m
             return m
 
-    def predict(self, model_id: str, img: np.ndarray, conf: float) -> tuple[list[dict], float]:
-        m = self._load(model_id)
-        t0 = time.perf_counter()
+    def _load_aux(self, path: str):
         with self._lock:
-            res = m.predict(img, imgsz=self.imgsz, conf=conf, device=self.device,
-                            verbose=False)[0]
-        ms = (time.perf_counter() - t0) * 1000
-        names = getattr(m, "names", {}) or {}
+            if path in self._aux_models:
+                return self._aux_models[path]
+            from ultralytics import YOLO
+
+            m = YOLO(path)
+            self._warmup(m)
+            self._aux_models[path] = m
+            return m
+
+    def _predict_loaded(self, model, img: np.ndarray, conf: float) -> list[dict]:
+        with self._lock:
+            res = model.predict(img, imgsz=self.imgsz, conf=conf, device=self.device,
+                                verbose=False)[0]
+        names = getattr(model, "names", {}) or {}
         out = []
         for b in res.boxes:
             x0, y0, x1, y1 = (int(round(v)) for v in b.xyxy[0].tolist())
@@ -474,32 +517,145 @@ class Engine:
                 "conf": round(float(b.conf.item()), 3),
                 "x0": x0, "y0": y0, "x1": x1, "y1": y1,
             })
+        return out
+
+    def _discover_fallback(self, model_id: str, model, img: np.ndarray, conf: float,
+                           boxes: list[dict]) -> list[dict]:
+        """深灰描边的发现按钮太小，主模型偶发漏检；用导航 ROI 专项权重兜底。"""
+        aux_path = self.ensemble_aux.get(model_id)
+        if not aux_path:
+            return boxes
+
+        h, w = img.shape[:2]
+        centers: list[int] = []
+        wechat = next((b for b in boxes if b["cls"] == "wechat_button"), None)
+        if wechat:
+            icon_h = max(18, wechat["y1"] - wechat["y0"])
+            centers.append((wechat["y0"] + wechat["y1"]) // 2 + round(icon_h * 4))
+        # 上传图可能是带桌面留白的整屏截图，导航会整体下移；沿左侧扫描多个候选带。
+        centers.extend(round(h * f) for f in (0.22, 0.28, 0.33, 0.38, 0.385, 0.44))
+        centers = list(dict.fromkeys(max(0, min(h - 1, y)) for y in centers))
+
+        aux = self._load_aux(aux_path)
+        crop_h = min(160, h)
+        crop_w = min(300, w)
+        best = None
+        for center_y in centers:
+            crop_y0 = max(0, min(h - crop_h, center_y - crop_h // 2))
+            crop = img[crop_y0:crop_y0 + crop_h, 0:crop_w]
+            if crop.size == 0:
+                continue
+            found = self._predict_loaded(aux, crop, min(conf, 0.18))
+            for b in found:
+                if b["cls"] != "discover_button":
+                    continue
+                mapped = dict(b)
+                mapped["y0"] += crop_y0
+                mapped["y1"] += crop_y0
+                if best is None or mapped["conf"] > best["conf"]:
+                    best = mapped
+        if best is None:
+            return boxes
+        best["x0"] = max(0, min(w - 1, best["x0"]))
+        best["x1"] = max(1, min(w, best["x1"]))
+        best["y0"] = max(0, min(h - 1, best["y0"]))
+        best["y1"] = max(1, min(h, best["y1"]))
+        # 主模型有时把上方“收藏/朋友圈”图标误认成发现按钮；专项 ROI 命中时以它为准。
+        return [b for b in boxes if b["cls"] != "discover_button"] + [best]
+
+    def predict(self, model_id: str, img: np.ndarray, conf: float) -> tuple[list[dict], float]:
+        m = self._load(model_id)
+        t0 = time.perf_counter()
+        out = self._predict_loaded(m, img, conf)
+        out = self._discover_fallback(model_id, m, img, conf, out)
         out.sort(key=lambda d: (d["y0"], d["x0"]))
-        return out, ms
+        return out, (time.perf_counter() - t0) * 1000
 
 
 # ---------------------------------------------------------------- 预设
 
-def build_presets(classes: list[str]) -> list[dict]:
-    """预设 = 「全部」+ 按类名前缀自动分组（≥2 个同类）+ 每个类别一个「只看」。"""
-    out: list[dict] = [{"id": "all", "name": "全部类别", "desc": "不筛选", "classes": []}]
-    groups: dict[str, list[str]] = {}
-    for c in classes:
-        prefix = c.split("_", 1)[0]
-        if prefix and prefix != c:
-            groups.setdefault(prefix, []).append(c)
-    for prefix, members in groups.items():
-        if len(members) >= 2:
-            out.append({
-                "id": f"group:{prefix}",
-                "name": f"{prefix} 组",
-                "desc": "、".join(members),
-                "classes": members,
-            })
-    for c in classes:
-        out.append({"id": f"only:{c}", "name": f"只看 {c}", "desc": "", "classes": [c]})
-    return out
+PRESET_GROUPS: list[tuple[str, str, list[str]]] = [
+    ("nav", "导航组", ["wechat_button", "discover_button"]),
+    (
+        "chat",
+        "会话消息组",
+        [
+            "session_item",
+            "unread_session",
+            "chat_title",
+            "msg_bubble_other",
+            "msg_bubble_self",
+            "msg_input",
+            "send_button",
+        ],
+    ),
+    ("search", "搜索组", ["search_entry", "search_item"]),
+    (
+        "favorite",
+        "收藏组",
+        ["favorite_button", "favorite_record", "favorite_search", "cancel_button"],
+    ),
+    (
+        "moments",
+        "朋友圈发布",
+        [
+            "moments_entry",
+            "discover_moments_item",
+            "publish_button",
+            "moments_cancel_button",
+            "moment_text_input",
+            "moment_selected_image",
+            "moment_image_picker",
+        ],
+    ),
+    (
+        "friend_moments",
+        "好友朋友圈流程",
+        [
+            "chat_info_button",
+            "chat_member_avatar",
+            "profile_moments_entry",
+            "friend_moment_item",
+            "moment_more_button",
+            "moment_like_button",
+            "moment_comment_button",
+            "moment_comment_input",
+            "moment_comment_send_button",
+        ],
+    ),
+]
 
+
+def build_presets(classes: list[str]) -> list[dict]:
+    """用固定业务分组覆盖全部已知类别，未覆盖的新类别统一进「其他组」。"""
+    available = set(classes)
+    out: list[dict] = [{"id": "all", "name": "全部类别", "desc": "不筛选", "classes": []}]
+    assigned: set[str] = set()
+
+    for group_id, group_name, members in PRESET_GROUPS:
+        present = [name for name in members if name in available]
+        if not present:
+            continue
+        out.append({
+            "id": f"group:{group_id}",
+            "name": group_name,
+            "desc": "、".join(present),
+            "classes": present,
+        })
+        assigned.update(present)
+
+    remaining = [name for name in classes if name not in assigned]
+    if remaining:
+        out.append({
+            "id": "group:other",
+            "name": "其他组",
+            "desc": "、".join(remaining),
+            "classes": remaining,
+        })
+
+    for name in classes:
+        out.append({"id": f"only:{name}", "name": f"只看 {name}", "desc": "", "classes": [name]})
+    return out
 
 def color_for(cls: str, classes: list[str]) -> list[int]:
     idx = classes.index(cls) if cls in classes else 0
@@ -605,7 +761,8 @@ class Handler(BaseHTTPRequestHandler):
                              "（没有 GPU 时加 --device cpu）"}
         return {
             "ok": True,
-            "models": [{k: v for k, v in w.items() if k != "mtime"} for w in eng.weights.values()],
+            "models": [{k: v for k, v in w.items() if k not in ("mtime", "_explicit", "_order")}
+                       for w in eng.weights.values()],
             "defaultModel": first,
             "classes": classes,
             "presets": build_presets(classes),
@@ -704,6 +861,14 @@ def main() -> int:
     ap.add_argument("--weights", default="", help="逗号分隔的 .pt；留空从 --runs 自动发现")
     ap.add_argument("--runs", default=str(DEFAULT_RUNS),
                     help="权重搜索目录（默认 runs/，支持 runs/*/weights/best.pt）")
+    ap.add_argument("--no-auto", action="store_true",
+                    help="只使用 --weights 指定的权重，不扫描 --runs")
+    ap.add_argument("--ensemble-primary", default="",
+                    help="组合模型的主权重（完整页面检测）")
+    ap.add_argument("--ensemble-aux", default="",
+                    help="组合模型的导航 ROI 专项权重（补齐发现按钮）")
+    ap.add_argument("--ensemble-name", default="v16",
+                    help="组合模型在页面上的 id")
     ap.add_argument("--labels", default=str(DEFAULT_LABELS),
                     help="标注目录（默认 data/labels，与标注台共用）")
     ap.add_argument("--images", default=str(DEFAULT_IMAGES),
@@ -721,7 +886,23 @@ def main() -> int:
     args = ap.parse_args()
 
     extra = [p.strip() for p in args.weights.split(",") if p.strip()]
-    weights = discover_weights(extra, Path(args.runs))
+    weights = discover_weights(extra, Path(args.runs), include_discovered=not args.no_auto)
+    ensemble_aux: dict[str, str] = {}
+    if args.ensemble_primary and args.ensemble_aux:
+        primary = discover_weights([args.ensemble_primary], Path(args.runs), include_discovered=False)
+        aux_path = Path(args.ensemble_aux)
+        if primary and aux_path.is_file():
+            entry = dict(primary[0])
+            entry.update({
+                "id": args.ensemble_name,
+                "name": f"{args.ensemble_name} · 深色发现修复",
+                "note": "v15 主检测 + 深色导航 ROI 兜底",
+                "size_mb": round(entry["size_mb"] + aux_path.stat().st_size / 1e6, 1),
+            })
+            weights.insert(0, entry)
+            ensemble_aux[args.ensemble_name] = str(aux_path)
+        else:
+            print("⚠️ 组合模型路径无效，v16 未启用")
     if not weights:
         print("⚠️ 没找到任何 .pt 权重，页面仍会启动，但推理不可用。")
         print("   → 用 --weights 指定，或把训练产物放到 runs/*/weights/best.pt")
@@ -729,7 +910,7 @@ def main() -> int:
     load_gt_index(Path(args.labels), Path(args.images), Path(args.classes))
     load_samples(Path(args.samples))
 
-    Handler.engine = Engine(weights, args.imgsz, args.device)
+    Handler.engine = Engine(weights, args.imgsz, args.device, ensemble_aux)
     Handler.max_side = args.max_side
 
     if weights:

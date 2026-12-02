@@ -73,7 +73,8 @@ DEFAULT_MANIFEST = DATA / "manifest.csv"
 HISTORY_KEEP = 30          # 每张图保留多少个历史版本
 HISTORY_MIN_GAP = 60       # 同一张图两次快照的最小间隔（秒），避免自动保存刷爆
 
-LOW_CONF = 0.7
+LOW_CONF = 0.30
+MIN_PRELABEL_CONF = 0.30
 MAX_BODY = 8 * 1024 * 1024
 MAX_UPLOAD = 32 * 1024 * 1024
 
@@ -762,6 +763,13 @@ class State:
                 raise ValueError("图片尺寸未知，无法保存")
 
             boxes, dropped = sanitize_boxes(payload.get("boxes", []), w, h)
+            kept_boxes = []
+            for box in boxes:
+                if box.get("origin") == "prelabel" and float(box.get("conf", 1.0)) < MIN_PRELABEL_CONF:
+                    dropped += 1
+                    continue
+                kept_boxes.append(box)
+            boxes = kept_boxes
 
             old = self._read_sidecar(stem) or {}
             reviewed = payload.get("reviewed", old.get("reviewed", False))
@@ -1447,7 +1455,8 @@ def main() -> int:
         return 1
 
     if args.open_browser:
-        threading.Timer(0.9, lambda: webbrowser.open(f"http://{args.host}:{args.port}/")).start()
+        open_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+        threading.Timer(0.9, lambda: webbrowser.open(f"http://{open_host}:{args.port}/")).start()
 
     try:
         httpd.serve_forever()

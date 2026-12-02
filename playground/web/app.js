@@ -135,6 +135,7 @@
     const l = state.meta.limits || {};
     el.metaChips.innerHTML = [
       `<span class="chip">权重 <b>${state.meta.models.length}</b> 个</span>`,
+      `<span class="chip">类别 <b>${(state.meta.classes || []).length}</b> 个</span>`,
       `<span class="chip">imgsz <b>${l.imgsz || 960}</b></span>`,
       `<span class="chip">长边上限 <b>${l.maxSide || 1600}</b></span>`,
       `<span class="chip">本机 <b>${esc(state.meta.device || 'GPU')}</b> 推理</span>`,
@@ -181,13 +182,23 @@
 
   function renderSamples() {
     const list = (state.meta && state.meta.samples) || [];
-    el.samples.innerHTML = list.map((s) => (
-      `<button type="button" class="sample" data-sample="${esc(s.src)}"
-               title="${esc(s.label)} · ${s.width}×${s.height}${s.boxes ? ` · ${s.boxes} 个标注框` : ' · 示例图，无标注'}">
-         <img src="${esc(s.thumb)}" alt="" loading="lazy" />
-         <span>${esc(s.label)}<i>${s.boxes ? `${s.boxes} 框` : '无标注'}</i></span>
-       </button>`
-    )).join('');
+    const groups = new Map();
+    list.forEach((s) => {
+      const name = s.group || '常用微信窗口';
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(s);
+    });
+    el.samples.innerHTML = [...groups.entries()].map(([group, rows]) => `
+      <section class="sample-group">
+        <div class="sample-group-title"><span>${esc(group)}</span><b>${rows.length}</b></div>
+        <div class="samples">${rows.map((s) => (
+          `<button type="button" class="sample" data-sample="${esc(s.src)}"
+                   title="${esc(s.label)} · ${s.width}×${s.height}${s.boxes ? ` · ${s.boxes} 个标注框` : ' · 示例图，无标注'}">
+             <img src="${esc(s.thumb)}" alt="" loading="lazy" />
+             <span>${esc(s.label)}<i>${s.boxes ? `${s.boxes} 框` : '无标注'}</i></span>
+           </button>`
+        )).join('')}</div>
+      </section>`).join('');
     $$('.sample img', el.samples).forEach((img) => {
       img.addEventListener('error', () => img.closest('.sample')?.remove());
     });
@@ -941,13 +952,14 @@
       const pad = 34;                                // .stage-inner 的左右内边距
       const availW = Math.max(120, el.stage.clientWidth - pad);
       const availH = Math.max(120, el.stage.clientHeight - pad);
-      const ar = r.width / r.height;
-      w = availW;
-      h = w / ar;
-      if (h > availH) { h = availH; w = h * ar; }
-      // 不放大：1:1 时框的像素坐标与真实像素一一对应，放大只会把像素糊掉
-      w = Math.min(w, r.width);
-      h = Math.min(h, r.height);
+      // 小目标 ROI 通常只有几十像素，适应窗口时允许有限放大；
+      // 大截图仍不放大，避免把正常控件糊成马赛克。
+      const maxScale = r.width <= 320 && r.height <= 240
+        ? 6
+        : (r.width <= 640 && r.height <= 480 ? 2 : 1);
+      const scale = Math.min(availW / r.width, availH / r.height, maxScale);
+      w = r.width * scale;
+      h = r.height * scale;
     } else {
       w = r.width * Number(state.zoom);
       h = r.height * Number(state.zoom);

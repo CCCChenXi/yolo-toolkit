@@ -204,6 +204,12 @@ function chip(text, cls = '') {
 
 /* ---------------------------------------------------------------- 启动 */
 
+const scopedTag = new URLSearchParams(location.search).get('tag') || '';
+
+function visibleImages(images) {
+  return scopedTag ? images.filter((it) => it.tag === scopedTag) : images;
+}
+
 async function boot() {
   bindChrome();
   try {
@@ -216,7 +222,7 @@ async function boot() {
     S.classesFile = meta.classes_file || '';
 
     const data = await api('/api/images');
-    S.images = data.images;
+    S.images = visibleImages(data.images);
     S.byStem = new Map(S.images.map((it) => [it.stem, it]));
     S.lowThr = data.low_conf_threshold ?? S.lowThr;
 
@@ -255,7 +261,7 @@ async function boot() {
 async function refreshData() {
   const data = await api('/api/images');
   S.classes = data.classes || S.classes;
-  S.images = data.images;
+  S.images = visibleImages(data.images);
   S.byStem = new Map(S.images.map((it) => [it.stem, it]));
   S.lowThr = data.low_conf_threshold ?? S.lowThr;
   S.labelsDir = data.labels_dir || S.labelsDir;
